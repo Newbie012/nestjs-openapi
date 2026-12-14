@@ -27,6 +27,10 @@ nestjs-openapi@0.12.0:
   dir: ""
   intents:
     - either-auth-works
+nestjs-openapi@0.12.1:
+  dir: ""
+  intents:
+    - vast-pandas-invent
 nestjs-openapi@0.7.0:
   dir: ""
   intents:
