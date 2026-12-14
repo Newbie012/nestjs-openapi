@@ -710,23 +710,31 @@ const extractHttpCode = (
   return typeof status === 'number' ? Option.some(status) : Option.none();
 };
 
-/** Extracts metadata from @ApiOperation decorator */
+/**
+ * Merges every @ApiOperation like Nest: the call applied last, so the topmost
+ * one, wins each key it sets
+ */
 const extractApiOperationMetadata = (
-  methodCalls: readonly DecoratorCall[],
+  callsInApplyOrder: readonly DecoratorCall[],
 ): OperationMetadata => {
-  const options = methodCalls.find((call) => call.name === 'ApiOperation')
-    ?.args[0];
+  const latestFirst = callsInApplyOrder
+    .filter((call) => call.name === 'ApiOperation')
+    .map((call) => call.args[0])
+    .reverse();
+  const latest = <T>(
+    key: string,
+    read: (value: StaticValue | undefined) => T | undefined,
+  ) =>
+    Option.fromNullable(
+      latestFirst
+        .map((options) => read(getProperty(options, key)))
+        .find((value) => value !== undefined),
+    );
   return {
-    summary: Option.fromNullable(asString(getProperty(options, 'summary'))),
-    description: Option.fromNullable(
-      asString(getProperty(options, 'description')),
-    ),
-    operationId: Option.fromNullable(
-      asString(getProperty(options, 'operationId')),
-    ),
-    deprecated: Option.fromNullable(
-      asBoolean(getProperty(options, 'deprecated')),
-    ),
+    summary: latest('summary', asString),
+    description: latest('description', asString),
+    operationId: latest('operationId', asString),
+    deprecated: latest('deprecated', asBoolean),
   };
 };
 
@@ -941,7 +949,9 @@ const getMethodInfoVariants = (
     excluded:
       hasExcludeDecorator(controllerCalls, 'ApiExcludeController') ||
       hasExcludeDecorator(methodCalls, 'ApiExcludeEndpoint'),
-    operation: extractApiOperationMetadata(methodCalls),
+    operation: extractApiOperationMetadata(
+      getEffectiveDecoratorsInApplyOrder(method, expansion),
+    ),
     responses: [...extractResponses(controllerCalls, methodCalls)],
     ...(requestBody ? { requestBody } : {}),
     referencedDeclarations: [
