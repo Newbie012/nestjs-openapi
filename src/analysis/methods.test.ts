@@ -6,7 +6,7 @@ import {
   ScriptTarget,
   ClassDeclaration,
 } from 'ts-morph';
-import { getMethodInfo } from './methods.js';
+import { getMethodInfo, type ExtractParametersOptions } from './methods.js';
 import type { MethodInfo } from '../model/domain.js';
 
 class TestSetup {
@@ -36,9 +36,12 @@ class TestSetup {
     return { controller, method };
   }
 
-  getMethodInfo(code: string): MethodInfo | undefined {
+  getMethodInfo(
+    code: string,
+    options?: ExtractParametersOptions,
+  ): MethodInfo | undefined {
     const { controller, method } = this.createControllerWithMethod(code);
-    const result = getMethodInfo(controller, method);
+    const result = getMethodInfo(controller, method, options);
     return Option.isSome(result) ? result.value : undefined;
   }
 }
@@ -233,6 +236,154 @@ describe('getMethodInfo', () => {
       const info = testSetup.getMethodInfo(code);
 
       expect(info?.extensions).toEqual({});
+    });
+  });
+
+  describe('@ApiOperation merging', () => {
+    const operationOf = (
+      decorators: string,
+      options?: ExtractParametersOptions,
+      preamble = '',
+    ) => {
+      const info = testSetup.getMethodInfo(
+        `
+        import { Controller, Post, applyDecorators } from '@nestjs/common';
+        import { ApiOperation } from '@nestjs/swagger';
+        ${preamble}
+
+        @Controller('/things')
+        class ThingsController {
+          @Post()
+          ${decorators}
+          create() {
+            return {};
+          }
+        }
+      `,
+        options,
+      );
+      const operation = info?.operation;
+      return operation
+        ? {
+            summary: Option.getOrUndefined(operation.summary),
+            description: Option.getOrUndefined(operation.description),
+            operationId: Option.getOrUndefined(operation.operationId),
+            deprecated: Option.getOrUndefined(operation.deprecated),
+          }
+        : undefined;
+    };
+
+    const deprecatedMapping: ExtractParametersOptions = {
+      expansion: {
+        decorators: {
+          Deprecated: ({ args: [options] }) => [
+            {
+              name: 'ApiOperation',
+              args: [
+                {
+                  deprecated: true,
+                  description: (options as { description: string }).description,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    it('keeps the keys each of several @ApiOperation calls sets', () => {
+      expect(
+        operationOf(`
+          @ApiOperation({ operationId: 'createThing' })
+          @ApiOperation({ deprecated: true, description: 'Use v2' })
+        `),
+      ).toEqual({
+        summary: undefined,
+        description: 'Use v2',
+        operationId: 'createThing',
+        deprecated: true,
+      });
+    });
+
+    it('keeps the topmost value of a key set twice, as Nest applies it last', () => {
+      expect(
+        operationOf(`
+          @ApiOperation({ summary: 'Top', operationId: 'createThing' })
+          @ApiOperation({ summary: 'Bottom', description: 'Kept' })
+        `),
+      ).toEqual({
+        summary: 'Top',
+        description: 'Kept',
+        operationId: 'createThing',
+        deprecated: undefined,
+      });
+    });
+
+    it('keeps a summary set lower down when an upper call sets none', () => {
+      expect(
+        operationOf(`
+          @ApiOperation({ operationId: 'createThing' })
+          @ApiOperation({ summary: 'Create a thing' })
+        `),
+      ).toEqual({
+        summary: 'Create a thing',
+        description: undefined,
+        operationId: 'createThing',
+        deprecated: undefined,
+      });
+    });
+
+    it('merges a mapped decorator below @ApiOperation', () => {
+      expect(
+        operationOf(
+          `
+          @ApiOperation({ operationId: 'createThing' })
+          @Deprecated({ successor: 'createThingV2', description: 'Use createThingV2' })
+        `,
+          deprecatedMapping,
+        ),
+      ).toEqual({
+        summary: undefined,
+        description: 'Use createThingV2',
+        operationId: 'createThing',
+        deprecated: true,
+      });
+    });
+
+    it('merges a mapped decorator above @ApiOperation, the mapped call winning', () => {
+      expect(
+        operationOf(
+          `
+          @Deprecated({ successor: 'createThingV2', description: 'Use createThingV2' })
+          @ApiOperation({ operationId: 'createThing', description: 'Creates a thing' })
+        `,
+          deprecatedMapping,
+        ),
+      ).toEqual({
+        summary: undefined,
+        description: 'Use createThingV2',
+        operationId: 'createThing',
+        deprecated: true,
+      });
+    });
+
+    it('lets the later call of one applyDecorators() list win, as Nest applies it last', () => {
+      expect(
+        operationOf(
+          '@Documented()',
+          undefined,
+          `const Documented = () =>
+            applyDecorators(
+              ApiOperation({ summary: 'First', operationId: 'createThing' }),
+              ApiOperation({ summary: 'Second' }),
+            );`,
+        ),
+      ).toEqual({
+        summary: 'Second',
+        description: undefined,
+        operationId: 'createThing',
+        deprecated: undefined,
+      });
     });
   });
 

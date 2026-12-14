@@ -1,0 +1,101 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ApiOperation Merging API",
+    "version": "1.0.0"
+  },
+  "servers": [],
+  "paths": {
+    "/things": {
+      "get": {
+        "deprecated": true,
+        "description": "Lists every thing",
+        "operationId": "listThings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Things"
+        ]
+      },
+      "patch": {
+        "description": "Updates a thing",
+        "operationId": "updateThing",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Upper",
+        "tags": [
+          "Things"
+        ]
+      },
+      "post": {
+        "deprecated": true,
+        "description": "Use createThingV2",
+        "operationId": "createThing",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Things"
+        ]
+      },
+      "delete": {
+        "deprecated": true,
+        "description": "Use removeThingV2",
+        "operationId": "removeThing",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Remove a thing",
+        "tags": [
+          "Things"
+        ]
+      }
+    }
+  },
+  "tags": []
+}
